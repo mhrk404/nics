@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Attendance – Auto Time In</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    min-height: 100vh;
+    background: #0a0a0f;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'DM Sans', sans-serif;
+    overflow: hidden;
+  }
+
+  .bg-grid {
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(99,102,241,0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(99,102,241,0.06) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  .glow {
+    position: fixed;
+    width: 500px; height: 500px;
+    background: radial-gradient(circle, rgba(99,102,241,0.15) 0%, transparent 70%);
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    animation: pulse 4s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%,100% { opacity:.6; transform:translate(-50%,-50%) scale(1); }
+    50%      { opacity:1;  transform:translate(-50%,-50%) scale(1.1); }
+  }
+
+  .card {
+    position: relative;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 24px;
+    padding: 44px 40px;
+    width: 360px;
+    backdrop-filter: blur(20px);
+    box-shadow: 0 0 0 1px rgba(99,102,241,0.1), 0 40px 80px rgba(0,0,0,0.6);
+    animation: slideUp 0.6s cubic-bezier(0.22,1,0.36,1) forwards;
+    opacity: 0; transform: translateY(20px);
+  }
+
+  @keyframes slideUp { to { opacity:1; transform:translateY(0); } }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(99,102,241,0.12);
+    border: 1px solid rgba(99,102,241,0.25);
+    border-radius: 100px;
+    padding: 4px 12px 4px 8px;
+    font-size: 11px; font-weight: 500; color: #818cf8;
+    letter-spacing: .04em; text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+
+  .dot {
+    width:6px; height:6px; background:#6366f1; border-radius:50%;
+    animation: blink 1.4s ease-in-out infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  h1 {
+    font-family:'Syne',sans-serif; font-size:26px; font-weight:800;
+    color:#fff; line-height:1.15; margin-bottom:6px; letter-spacing:-.5px;
+  }
+
+  .ph-time {
+    font-size: 13px; color: #818cf8; margin-bottom: 24px;
+    font-weight: 500; letter-spacing: .02em;
+  }
+
+  .field { margin-bottom: 14px; }
+
+  label {
+    display:block; font-size:11px; font-weight:500;
+    color:rgba(255,255,255,.4); letter-spacing:.06em;
+    text-transform:uppercase; margin-bottom:6px;
+  }
+
+  input {
+    width:100%;
+    background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:10px; padding:11px 14px;
+    color:#fff; font-family:'DM Sans',sans-serif;
+    font-size:14px; outline:none;
+    transition: border-color .2s, background .2s;
+  }
+
+  input:focus {
+    border-color:rgba(99,102,241,.5);
+    background:rgba(99,102,241,.06);
+  }
+
+  input::placeholder { color:rgba(255,255,255,.2); }
+
+  .btn {
+    width:100%; margin-top:24px; padding:14px;
+    background:linear-gradient(135deg,#6366f1,#8b5cf6);
+    border:none; border-radius:12px; color:#fff;
+    font-family:'Syne',sans-serif; font-size:15px; font-weight:700;
+    letter-spacing:.02em; cursor:pointer;
+    transition:all .2s;
+    box-shadow:0 4px 20px rgba(99,102,241,.4);
+  }
+
+  .btn:hover { transform:translateY(-1px); box-shadow:0 8px 28px rgba(99,102,241,.55); }
+  .btn:active { transform:translateY(0); }
+  .btn.loading { pointer-events:none; opacity:.65; }
+
+  /* log box */
+  .log-box {
+    margin-top:16px;
+    background:rgba(0,0,0,.3);
+    border:1px solid rgba(255,255,255,.06);
+    border-radius:10px; padding:10px 14px;
+    min-height:52px; display:none;
+  }
+  .log-box.visible { display:block; }
+
+  .log-line {
+    font-size:12px; color:rgba(255,255,255,.4);
+    line-height:1.9; display:flex; align-items:center; gap:7px;
+  }
+  .log-line.done   { color:#34d399; }
+  .log-line.error  { color:#f87171; }
+  .log-line.active { color:#fbbf24; }
+
+  /* manual punch buttons */
+  .divider {
+    display:flex; align-items:center; gap:12px; margin:22px 0 16px;
+  }
+  .divider::before,.divider::after {
+    content:''; flex:1; height:1px; background:rgba(255,255,255,.07);
+  }
+  .divider span {
+    font-size:11px; color:rgba(255,255,255,.2);
+    text-transform:uppercase; letter-spacing:.08em;
+  }
+
+  .action-grid {
+    display:grid;
+    gap:10px;
+  }
+
+  .action-btn {
+    width:100%; padding:13px;
+    border-radius:12px;
+    font-family:'Syne',sans-serif; font-size:14px; font-weight:700;
+    cursor:pointer; transition:all .2s; letter-spacing:.02em;
+  }
+
+  .action-btn.out {
+    border:1px solid rgba(248,113,113,.25);
+    background:rgba(248,113,113,.06);
+    color:rgba(248,113,113,.85);
+  }
+  .action-btn.out:hover:not(:disabled) {
+    background:rgba(248,113,113,.14);
+    border-color:rgba(248,113,113,.45);
+    color:#f87171;
+  }
+
+  .action-btn.in {
+    border:1px solid rgba(52,211,153,.25);
+    background:rgba(52,211,153,.08);
+    color:rgba(52,211,153,.9);
+  }
+  .action-btn.in:hover:not(:disabled) {
+    background:rgba(52,211,153,.16);
+    border-color:rgba(52,211,153,.45);
+    color:#34d399;
+  }
+
+  .action-btn:disabled { opacity:.3; cursor:not-allowed; }
+
+  .ip-note {
+    margin-top:12px; text-align:center;
+    font-size:11px; color:rgba(255,255,255,.2);
+    letter-spacing:.03em;
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+<div class="glow"></div>
+
+<div class="card">
+  <div class="badge"><span class="dot"></span> Attendance System</div>
+  <h1>Auto Time In</h1>
+  <div class="ph-time" id="phClock">🕐 Loading PH time...</div>
+
+  <div class="field">
+    <label>Email</label>
+    <input type="email" id="email" value="nica.madison88@outlook.com">
+  </div>
+  <div class="field">
+    <label>Password</label>
+    <input type="password" id="password" value="kP72r9$N">
+  </div>
+
+  <button class="btn" id="loginBtn" onclick="doLoginAndTimeIn()">
+    <span id="btnText">⚡ Login & Time In</span>
+  </button>
+
+  <div class="log-box" id="logBox">
+    <div class="log-line" id="log1"></div>
+    <div class="log-line" id="log2"></div>
+    <div class="log-line" id="log3"></div>
+    <div class="log-line" id="log4"></div>
+  </div>
+
+  <div class="divider"><span>manual</span></div>
+
+  <div class="action-grid">
+    <button class="action-btn in" id="timeIn1Btn" onclick="doPunch('time_in_1')">
+      Time In 1
+    </button>
+    <button class="action-btn in" id="timeIn2Btn" onclick="doPunch('time_in_2')">
+      Time In 2
+    </button>
+    <button class="action-btn out" id="timeOut1Btn" onclick="doPunch('time_out_1')">
+      Time Out 1
+    </button>
+    <button class="action-btn out" id="timeOut2Btn" onclick="doPunch('time_out_2')">
+      Time Out 2
+    </button>
+  </div>
+
+  <div class="ip-note">Fixed IP · 58.69.5.26 · Asia/Manila</div>
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://gvuuqotklojtjlwhxxvh.supabase.co';
+  const ANON_KEY     = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd2dXVxb3RrbG9qdGpsd2h4eHZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMyNTU2NzksImV4cCI6MjA4ODgzMTY3OX0.s8OyFnijVVW22D4WjUtim5_0cIGy54dL-2EIqu5gxHE';
+  const FIXED_IP     = '58.69.5.26';
+  const TZ           = 'Asia/Manila';
+
+  let authToken = null;
+
+  // --- PH Clock ---
+  function updateClock() {
+    const now = new Date();
+    const ph  = now.toLocaleString('en-PH', {
+      timeZone: TZ,
+      weekday: 'short', month: 'short', day: 'numeric',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
+    });
+    document.getElementById('phClock').textContent = '🕐 ' + ph;
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // --- Helpers ---
+  function getPHTimestamp() {
+    return new Date().toLocaleString('sv-SE', { timeZone: TZ }).replace(' ', 'T') + '+08:00';
+  }
+
+  function setLog(id, msg, type = '') {
+    const el = document.getElementById(id);
+    el.textContent = msg;
+    el.className = 'log-line ' + type;
+    document.getElementById('logBox').classList.add('visible');
+  }
+
+  function clearLogs() {
+    ['log1','log2','log3','log4'].forEach(id => {
+      const el = document.getElementById(id);
+      el.textContent = ''; el.className = 'log-line';
+    });
+  }
+
+  function setManualPunchEnabled(enabled) {
+    ['timeIn1Btn', 'timeIn2Btn', 'timeOut1Btn', 'timeOut2Btn'].forEach(id => {
+      document.getElementById(id).disabled = !enabled;
+    });
+  }
+
+  async function ensureAuthToken() {
+    if (authToken) return authToken;
+
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    if (!email || !password) throw new Error('Fill in credentials.');
+
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: {
+        'apikey': ANON_KEY,
+        'authorization': `Bearer ${ANON_KEY}`,
+        'content-type': 'application/json;charset=UTF-8',
+        'x-client-info': 'supabase-js-web/2.98.0',
+        'x-supabase-api-version': '2024-01-01'
+      },
+      body: JSON.stringify({ email, password, gotrue_meta_security: {} })
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.access_token) {
+      throw new Error(data.error_description || data.msg || 'Login failed');
+    }
+    authToken = data.access_token;
+    return authToken;
+  }
+
+  // --- API calls ---
+  async function apiPost(path, body, token) {
+    const bearer = token || ANON_KEY;
+    const res = await fetch(SUPABASE_URL + path, {
+      method: 'POST',
+      headers: {
+        'apikey': ANON_KEY,
+        'authorization': `Bearer ${bearer}`,
+        'content-type': 'application/json',
+        'content-profile': 'public',
+        'x-client-info': 'supabase-js-web/2.98.0'
+      },
+      body: JSON.stringify(body)
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch {}
+    return { ok: res.ok, status: res.status, data, text };
+  }
+
+  // --- Main flow ---
+  async function doLoginAndTimeIn() {
+    const email    = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const btn      = document.getElementById('loginBtn');
+    const btnText  = document.getElementById('btnText');
+
+    if (!email || !password) { setLog('log1','❌ Fill in credentials.','error'); return; }
+
+    btn.classList.add('loading');
+    btnText.textContent = '⏳ Working...';
+    clearLogs();
+
+    // STEP 1 — Login
+    setLog('log1','⏳ Authenticating...','active');
+    try {
+      await ensureAuthToken();
+      setLog('log1','✅ Login successful','done');
+    } catch(err) {
+      setLog('log1','❌ ' + err.message,'error');
+      btnText.textContent = '⚡ Login & Time In';
+      btn.classList.remove('loading');
+      return;
+    }
+
+    // STEP 2 — Auto punch time_in_1
+    await doPunch('time_in_1', true);
+
+    btnText.textContent = '✅ Done';
+    btn.classList.remove('loading');
+  }
+
+  async function doPunch(punchType, isAuto = false) {
+    if (!isAuto) {
+      try {
+        await ensureAuthToken();
+      } catch(err) {
+        clearLogs();
+        setLog('log1','❌ ' + err.message,'error');
+        return;
+      }
+    }
+    if (!authToken) { setLog('log1','❌ Not logged in.','error'); return; }
+
+    const logOffset = isAuto ? 1 : 0; // auto uses log2/3/4, manual uses log2/3/4 fresh
+    if (!isAuto) clearLogs();
+
+    const l2 = isAuto ? 'log2' : 'log2';
+    const l3 = isAuto ? 'log3' : 'log3';
+    const l4 = isAuto ? 'log4' : 'log4';
+
+    const timestamp = getPHTimestamp();
+    const payload   = { p_punch_type: punchType, p_ip_address: FIXED_IP };
+
+    // STEP 2 — log_attendance_punch
+    setLog(l2, `⏳ Punching ${punchType}...`, 'active');
+    const punch = await apiPost('/rest/v1/rpc/log_attendance_punch', payload, authToken);
+
+    if (!punch.ok) {
+      const msg = punch.data?.message || punch.data?.hint || punch.text || 'Punch failed';
+      setLog(l2, '❌ ' + msg, 'error');
+      return;
+    }
+
+    const entityId = (typeof punch.data === 'string') ? punch.data
+                   : (punch.data?.id || punch.data?.attendance_id || '');
+
+    setLog(l2, `✅ Punched: ${punchType} · ${new Date().toLocaleTimeString('en-PH',{timeZone:TZ})}`, 'done');
+
+    // STEP 3 — record_audit_log
+    setLog(l3, '⏳ Recording audit log...', 'active');
+    const audit = await apiPost('/rest/v1/rpc/record_audit_log', {
+      p_action:      `attendance.${punchType}`,
+      p_entity_type: 'attendance',
+      p_entity_id:   String(entityId),
+      p_details: {
+        punch_type: punchType,
+        timestamp:  timestamp,
+        ip_address: FIXED_IP,
+        flags:      []
+      },
+      p_ip_address: FIXED_IP
+    }, authToken);
+
+    if (!audit.ok) {
+      setLog(l3, '⚠️ Audit warning: ' + (audit.data?.message || audit.text || '').slice(0,50), 'error');
+    } else {
+      setLog(l3, '✅ Audit log recorded', 'done');
+    }
+
+    setLog(l4, `📍 IP: ${FIXED_IP} · PH: ${new Date().toLocaleTimeString('en-PH',{timeZone:TZ})}`, '');
+  }
+</script>
+</body>
+</html>
+
